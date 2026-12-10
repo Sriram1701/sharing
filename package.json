@@ -1,0 +1,25 @@
+{
+  "name": "teamvault",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TeamVault — Scalable Multi-User Private Cloud Storage & File Sharing PWA",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=apps/web run dev",
+    "dev:api": "npm --workspace=apps/api run dev",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "verify:stage1": "node scripts/verify-stage1.mjs"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1"
+  }
+}

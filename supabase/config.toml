@@ -1,0 +1,10 @@
+# Supabase Project Configuration Placeholder (Populated in Stage 3)
+project_id = "pgmmxxtbziplxcirknzu"
+
+[auth]
+enable_signup = false
+site_url = "http://localhost:5173"
+
+[auth.email]
+enable_signup = false
+enable_confirmations = true
