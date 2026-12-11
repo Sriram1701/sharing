@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: teamvault-api
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm --prefix apps/api run build
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_PROVIDER
+        value: supabase
+      - key: SUPABASE_STORAGE_BUCKET
+        value: teamvault-private
+      - key: SUPABASE_URL
+        value: https://pgmmxxtbziplxcirknzu.supabase.co
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
