@@ -5,11 +5,11 @@ import pg from 'pg';
 const { Client } = pg;
 
 const dbUrl = process.env.SUPABASE_DB_URL;
-const projectRef = process.env.SUPABASE_PROJECT_REF || 'pgmmxxtbziplxcirknzu';
+const projectRef = process.env.SUPABASE_PROJECT_REF;
 const dbPassword = process.env.SUPABASE_DB_PASSWORD;
 
-if (!dbUrl && !dbPassword) {
-  console.error('Set SUPABASE_DB_URL or SUPABASE_DB_PASSWORD to run migrations.');
+if (!dbUrl && (!projectRef || !dbPassword)) {
+  console.error('Set SUPABASE_DB_URL or both SUPABASE_PROJECT_REF and SUPABASE_DB_PASSWORD.');
   process.exit(1);
 }
 
