@@ -183,6 +183,7 @@ export interface StoragePort {
     fileName: string;
     disposition: 'inline' | 'attachment';
     expiresInSeconds?: number;
+    baseUrl?: string;
   }): Promise<string>;
   deleteObject(objectKey: string): Promise<void>;
   checkHealth(): Promise<'healthy' | 'unconfigured' | 'error'>;

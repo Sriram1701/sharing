@@ -293,11 +293,20 @@ export function registerPatientRoutes(
         throw new HttpError(404, 'MEDIA_NOT_FOUND', 'Patient media item not found.');
       }
 
+      const proto =
+        (request.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() ||
+        request.protocol;
+      const host =
+        (request.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() ||
+        request.headers.host;
+      const baseUrl = host ? `${proto}://${host}` : '';
+
       const url = await deps.storage.generateSignedReadUrl({
         objectKey: media.objectKey,
         fileName: media.originalFilename,
         disposition: body.disposition,
         expiresInSeconds: 300, // 5-minute short-lived URL for confidential clinical media
+        ...(baseUrl ? { baseUrl } : {}),
       });
 
       await deps.db.recordActivity({

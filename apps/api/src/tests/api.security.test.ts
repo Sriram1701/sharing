@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config/env.js';
+import { GoogleDriveStorageAdapter } from '../services/googleDriveStorage.js';
 import type {
   ActivityLogRecord,
   AuthAdminPort,
@@ -896,4 +897,48 @@ test('Patient Records medical media workflow, visit history preservation, and cl
   assert.match(signedRes.json().url, /X-Goog-Signature=/);
 
   await app.close();
+});
+
+test('GoogleDriveStorageAdapter signs and verifies stream tokens without tampering', async () => {
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    STORAGE_PROVIDER: 'gdrive',
+    GOOGLE_DRIVE_CLIENT_ID: 'client-id',
+    GOOGLE_DRIVE_CLIENT_SECRET: 'client-secret',
+    GOOGLE_DRIVE_REFRESH_TOKEN: 'refresh-token',
+    GOOGLE_DRIVE_FOLDER_ID: 'folder-id',
+    STREAM_SIGNING_SECRET: 'test-stream-signing-secret-123456',
+  });
+  const adapter = new GoogleDriveStorageAdapter(config);
+
+  const url = await adapter.generateSignedReadUrl({
+    objectKey: 'teamvault/shared/2026/12/file-123',
+    fileName: 'patient-scan.jpg',
+    disposition: 'inline',
+    expiresInSeconds: 300,
+    baseUrl: 'https://api.teamvault.test',
+  });
+
+  const parsed = new URL(url);
+  assert.equal(parsed.origin, 'https://api.teamvault.test');
+  assert.equal(parsed.pathname, '/api/storage/stream');
+  const token = parsed.searchParams.get('token')!;
+  const verified = adapter.verifyStreamToken(token);
+  assert.equal(verified.k, 'teamvault/shared/2026/12/file-123');
+  assert.equal(verified.n, 'patient-scan.jpg');
+  assert.equal(verified.d, 'inline');
+
+  // Tampered token must fail verification
+  assert.throws(() => adapter.verifyStreamToken(`${token}tampered`), /Invalid media stream/);
+
+  // Expired token must fail verification
+  const expiredUrl = await adapter.generateSignedReadUrl({
+    objectKey: 'teamvault/shared/2026/12/file-123',
+    fileName: 'patient-scan.jpg',
+    disposition: 'attachment',
+    expiresInSeconds: -10,
+    baseUrl: 'https://api.teamvault.test',
+  });
+  const expiredToken = new URL(expiredUrl).searchParams.get('token')!;
+  assert.throws(() => adapter.verifyStreamToken(expiredToken), /expired/);
 });

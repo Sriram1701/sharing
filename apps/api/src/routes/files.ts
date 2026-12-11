@@ -99,11 +99,20 @@ export function registerFileRoutes(
       throw new HttpError(403, 'FORBIDDEN', 'Unauthorized access to patient media.');
     }
 
+    const proto =
+      (request.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() ||
+      request.protocol;
+    const host =
+      (request.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() ||
+      request.headers.host;
+    const baseUrl = host ? `${proto}://${host}` : '';
+
     const url = await deps.storage.generateSignedReadUrl({
       objectKey: file.objectKey,
       fileName: file.originalFileName,
       disposition: body.disposition,
       expiresInSeconds: 600,
+      ...(baseUrl ? { baseUrl } : {}),
     });
 
     await deps.db.recordActivity({

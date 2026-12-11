@@ -41,7 +41,7 @@ export function registerUploadRoutes(
     requireAuth: preHandlerHookHandler;
     db: DatabasePort;
     storage: StoragePort;
-    storageProvider?: 'gcs' | 'supabase';
+    storageProvider?: 'gcs' | 'supabase' | 'gdrive';
   },
 ) {
   app.post('/api/uploads/initiate', { preHandler: deps.requireAuth }, async (request, reply) => {
@@ -154,7 +154,11 @@ export function registerUploadRoutes(
       objectKey,
       resumableUploadUrl,
       uploadStrategy:
-        deps.storageProvider === 'supabase' ? 'supabase-signed-put' : 'gcs-resumable',
+        deps.storageProvider === 'supabase'
+          ? 'supabase-signed-put'
+          : deps.storageProvider === 'gdrive'
+            ? 'gdrive-resumable'
+            : 'gcs-resumable',
       expiresAt,
     });
   });

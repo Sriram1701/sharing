@@ -1,5 +1,5 @@
 # Supabase Project Configuration Placeholder (Populated in Stage 3)
-project_id = "pgmmxxtbziplxcirknzu"
+project_id = "teamvault"
 
 [auth]
 enable_signup = false

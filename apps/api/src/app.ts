@@ -10,9 +10,11 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerBootstrapRoutes } from './routes/bootstrap.js';
 import { registerFileRoutes } from './routes/files.js';
 import { registerPatientRoutes } from './routes/patients.js';
+import { registerStreamRoutes } from './routes/stream.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 import { registerWorkspaceRoutes } from './routes/workspace.js';
 import { GcsStorageAdapter } from './services/gcs.js';
+import { GoogleDriveStorageAdapter } from './services/googleDriveStorage.js';
 import type { AuthAdminPort, DatabasePort, StoragePort } from './services/ports.js';
 import {
   createSupabaseClientAdmin,
@@ -39,7 +41,9 @@ export async function buildApp(customDeps: AppDependencies = {}): Promise<Fastif
     customDeps.storage ??
     (config.STORAGE_PROVIDER === 'supabase'
       ? new SupabaseStorageAdapter(supaClient, config.SUPABASE_STORAGE_BUCKET)
-      : new GcsStorageAdapter(config));
+      : config.STORAGE_PROVIDER === 'gdrive'
+        ? new GoogleDriveStorageAdapter(config)
+        : new GcsStorageAdapter(config));
 
   const app = Fastify({
     logger: config.NODE_ENV !== 'test',
@@ -48,6 +52,7 @@ export async function buildApp(customDeps: AppDependencies = {}): Promise<Fastif
 
   await app.register(helmet, {
     contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   });
 
   const allowedOrigins = getAllowedOrigins(config.FRONTEND_ORIGIN);
@@ -116,6 +121,7 @@ export async function buildApp(customDeps: AppDependencies = {}): Promise<Fastif
   });
   registerFileRoutes(app, { requireAuth, db, storage });
   registerPatientRoutes(app, { requireClinicalStaff, db, storage });
+  registerStreamRoutes(app, { storage });
   registerAdminRoutes(app, {
     requireAdmin,
     auth,
