@@ -55,5 +55,17 @@ export function createAuthHooks(authPort: AuthAdminPort, db: DatabasePort) {
     }
   }
 
-  return { requireAuth, requireAdmin };
+  async function requireClinicalStaff(request: FastifyRequest, reply: FastifyReply) {
+    await requireAuth(request, reply);
+    const role = request.authUser?.profile.role;
+    if (role !== 'ADMIN' && role !== 'DOCTOR') {
+      throw new HttpError(
+        403,
+        'CLINICAL_ACCESS_REQUIRED',
+        'Only authorized doctors or administrators can access patient medical records.',
+      );
+    }
+  }
+
+  return { requireAuth, requireAdmin, requireClinicalStaff };
 }

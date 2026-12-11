@@ -35,9 +35,11 @@ export function AdminPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [createRole, setCreateRole] = useState<'MEMBER' | 'DOCTOR' | 'ADMIN'>('DOCTOR');
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
+  const [inviteRole, setInviteRole] = useState<'MEMBER' | 'DOCTOR' | 'ADMIN'>('DOCTOR');
 
   const [maxStorageGb, setMaxStorageGb] = useState('1024');
   const [maxFileMb, setMaxFileMb] = useState('5120');
@@ -80,14 +82,19 @@ export function AdminPage() {
   }, [overviewQuery.data?.storage]);
 
   const createMemberMutation = useMutation({
-    mutationFn: (payload: { fullName: string; email: string; password: string }) =>
+    mutationFn: (payload: {
+      fullName: string;
+      email: string;
+      password: string;
+      role: 'MEMBER' | 'DOCTOR' | 'ADMIN';
+    }) =>
       apiRequest<{ member: MemberProfile }>('/api/admin/members', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
     onSuccess: (res) => {
       setErrorMsg(null);
-      setFeedback(`Created active member ${res.member.email}`);
+      setFeedback(`Created active ${res.member.role} account: ${res.member.email}`);
       setFullName('');
       setEmail('');
       setPassword('');
@@ -98,7 +105,11 @@ export function AdminPage() {
   });
 
   const inviteMutation = useMutation({
-    mutationFn: (payload: { email: string; fullName?: string }) =>
+    mutationFn: (payload: {
+      email: string;
+      fullName?: string;
+      role: 'MEMBER' | 'DOCTOR' | 'ADMIN';
+    }) =>
       apiRequest<{ member: MemberProfile }>('/api/admin/invitations', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -181,7 +192,7 @@ export function AdminPage() {
   function handleCreateMember(e: FormEvent) {
     e.preventDefault();
     setFeedback(null);
-    createMemberMutation.mutate({ fullName, email, password });
+    createMemberMutation.mutate({ fullName, email, password, role: createRole });
   }
 
   function handleInviteMember(e: FormEvent) {
@@ -189,6 +200,7 @@ export function AdminPage() {
     setFeedback(null);
     inviteMutation.mutate({
       email: inviteEmail,
+      role: inviteRole,
       ...(inviteName.trim() ? { fullName: inviteName.trim() } : {}),
     });
   }
@@ -307,9 +319,18 @@ export function AdminPage() {
               required
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
-              placeholder="member@company.com"
+              placeholder="doctor@clinic.com"
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
             />
+            <select
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value as 'MEMBER' | 'DOCTOR' | 'ADMIN')}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+            >
+              <option value="DOCTOR">Role: DOCTOR (Patient Records + Shared Files)</option>
+              <option value="MEMBER">Role: MEMBER (Shared Files Only)</option>
+              <option value="ADMIN">Role: ADMIN (Full Control)</option>
+            </select>
             <button
               type="submit"
               disabled={inviteMutation.isPending}
@@ -344,15 +365,26 @@ export function AdminPage() {
                 className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Initial password (min 8 chars)"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
-            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Initial password (min 8 chars)"
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+              />
+              <select
+                value={createRole}
+                onChange={(e) => setCreateRole(e.target.value as 'MEMBER' | 'DOCTOR' | 'ADMIN')}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option value="DOCTOR">DOCTOR (Patient Records + Files)</option>
+                <option value="MEMBER">MEMBER (Shared Files Only)</option>
+                <option value="ADMIN">ADMIN (Full Control)</option>
+              </select>
+            </div>
             <button
               type="submit"
               disabled={createMemberMutation.isPending}

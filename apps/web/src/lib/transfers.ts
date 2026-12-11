@@ -1,5 +1,5 @@
 import { apiRequest } from '@/lib/api';
-import type { SharedFileItem } from '@/types/domain';
+import type { FileScope, PatientMediaItem, SharedFileItem } from '@/types/domain';
 
 const CHUNK_SIZE_BYTES = 8 * 1024 * 1024; // 8 MiB (multiple of 256 KiB required by GCS)
 const IN_MEMORY_DOWNLOAD_LIMIT_BYTES = 50 * 1024 * 1024; // Avoid loading large videos into JS memory
@@ -86,11 +86,12 @@ function uploadChunkWithProgress(
 export async function runDirectResumableUpload(params: {
   file: File;
   idempotencyKey: string;
+  scope?: FileScope;
   existingSession?: InitiateUploadResponse;
   signal: AbortSignal;
   callbacks: UploadControllerCallbacks;
 }): Promise<{ file: SharedFileItem; session: InitiateUploadResponse }> {
-  const { file, idempotencyKey, signal, callbacks } = params;
+  const { file, idempotencyKey, scope = 'SHARED', signal, callbacks } = params;
 
   let session = params.existingSession;
   if (!session) {
@@ -101,6 +102,7 @@ export async function runDirectResumableUpload(params: {
         fileName: file.name,
         mimeType: file.type || 'application/octet-stream',
         fileSizeBytes: file.size,
+        scope,
         idempotencyKey,
       }),
       signal,
@@ -218,6 +220,46 @@ export async function getSignedFileUrl(
       body: JSON.stringify({ disposition }),
     },
   );
+}
+
+export async function getPatientMediaSignedUrl(
+  mediaId: string,
+  disposition: 'attachment' | 'inline',
+): Promise<{ url: string; fileName: string; mimeType: string }> {
+  return apiRequest<{ url: string; fileName: string; mimeType: string }>(
+    `/api/patients/media/${mediaId}/signed-url`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ disposition }),
+    },
+  );
+}
+
+export async function downloadPatientMedia(
+  media: PatientMediaItem,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  const { url, fileName } = await getPatientMediaSignedUrl(media.id, 'attachment');
+
+  if (media.fileSizeBytes > IN_MEMORY_DOWNLOAD_LIMIT_BYTES) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    onProgress?.(100);
+    return;
+  }
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Download failed (HTTP ${response.status}).`);
+  }
+  const blob = await response.blob();
+  triggerBlobSave(blob, fileName);
+  onProgress?.(100);
 }
 
 export async function downloadSharedFile(

@@ -9,7 +9,14 @@ import type {
   DatabasePort,
   FileQueryOptions,
   FileRecord,
+  FileScope,
   InvitationRecord,
+  PatientDetailRecord,
+  PatientMediaRecord,
+  PatientQueryOptions,
+  PatientRecord,
+  PatientSummaryRecord,
+  PatientVisitRecord,
   ProfileRecord,
   StoragePort,
   StorageSettingsRecord,
@@ -24,6 +31,9 @@ function createInMemoryAdapters() {
   const invitations = new Map<string, InvitationRecord>();
   const logs: ActivityLogRecord[] = [];
   const gcsObjects = new Map<string, { sizeBytes: number; contentType: string }>();
+  const patientsMap = new Map<string, PatientRecord>();
+  const visitsMap = new Map<string, PatientVisitRecord>();
+  const mediaMap = new Map<string, PatientMediaRecord>();
 
   let settings: StorageSettingsRecord = {
     maxStorageBytes: 10_000, // Small quota for deterministic quota-exhaustion tests
@@ -198,6 +208,7 @@ function createInMemoryAdapters() {
         fileName: input.fileName,
         objectKey: input.objectKey,
         uploadStatus: 'INITIATED',
+        scope: (input.scope ?? 'SHARED') as FileScope,
         fileSizeBytes: input.fileSizeBytes,
         idempotencyKey: input.idempotencyKey,
         expiresAt: input.expiresAt,
@@ -232,6 +243,7 @@ function createInMemoryAdapters() {
         uploadedBy: input.uploadedBy,
         uploaderName: uploader?.fullName ?? 'Member',
         uploadStatus: 'COMPLETED',
+        scope: (input.scope ?? 'SHARED') as FileScope,
         checksum: input.checksum ?? null,
         description: input.description ?? null,
         createdAt: now,
@@ -246,7 +258,9 @@ function createInMemoryAdapters() {
       return f && !f.deletedAt ? f : null;
     },
     async listFiles(options: FileQueryOptions) {
-      let list = Array.from(files.values()).filter((f) => !f.deletedAt);
+      let list = Array.from(files.values()).filter(
+        (f) => !f.deletedAt && f.scope === (options.scope ?? 'SHARED'),
+      );
       if (options.extensions) {
         list = list.filter((f) => options.extensions!.includes(f.fileExtension));
       }
@@ -301,6 +315,164 @@ function createInMemoryAdapters() {
         totalDownloadsCount: dl.length,
         totalDownloadBytes: dl.reduce((s, l) => s + Number(l.metadata.fileSizeBytes ?? 0), 0),
       };
+    },
+
+    async getPatientDashboardSummary() {
+      const media = Array.from(mediaMap.values());
+      return {
+        totalPatients: Array.from(patientsMap.values()).filter((p) => p.status === 'ACTIVE').length,
+        totalVisits: visitsMap.size,
+        totalPhotos: media.filter((m) => m.mediaType === 'photo').length,
+        totalVideos: media.filter((m) => m.mediaType === 'video').length,
+        recentActivity: logs.filter((l) => l.actionType.startsWith('PATIENT_')).slice(0, 10),
+      };
+    },
+    async listPatients(options: PatientQueryOptions) {
+      let list: PatientSummaryRecord[] = Array.from(patientsMap.values()).map((p) => {
+        const visits = Array.from(visitsMap.values())
+          .filter((v) => v.patientId === p.id)
+          .sort((a, b) => a.visitNumber - b.visitNumber);
+        const media = Array.from(mediaMap.values()).filter((m) => m.patientId === p.id);
+        const latest = visits[visits.length - 1];
+        return {
+          ...p,
+          latestVisitDate: latest ? latest.visitDate : null,
+          latestDiseaseName: latest ? latest.diseaseName : null,
+          latestDiseaseStage: latest ? latest.diseaseStage : null,
+          totalVisits: visits.length,
+          totalPhotos: media.filter((m) => m.mediaType === 'photo').length,
+          totalVideos: media.filter((m) => m.mediaType === 'video').length,
+        };
+      });
+      if (options.search) {
+        const q = options.search.toLowerCase();
+        list = list.filter(
+          (p) =>
+            p.patientName.toLowerCase().includes(q) ||
+            p.patientReferenceId.toLowerCase().includes(q),
+        );
+      }
+      const start = (options.page - 1) * options.pageSize;
+      return { items: list.slice(start, start + options.pageSize), totalCount: list.length };
+    },
+    async getPatientById(id) {
+      return patientsMap.get(id) ?? null;
+    },
+    async getPatientByReferenceId(referenceId) {
+      return (
+        Array.from(patientsMap.values()).find(
+          (p) => p.patientReferenceId.toLowerCase() === referenceId.trim().toLowerCase(),
+        ) ?? null
+      );
+    },
+    async createPatient(input) {
+      const now = new Date().toISOString();
+      const rec: PatientRecord = {
+        id: crypto.randomUUID(),
+        patientName: input.patientName,
+        patientReferenceId: input.patientReferenceId,
+        referenceInfo: input.referenceInfo ?? null,
+        consentRecorded: input.consentRecorded ?? true,
+        createdBy: input.createdBy,
+        status: 'ACTIVE',
+        createdAt: now,
+        updatedAt: now,
+      };
+      patientsMap.set(rec.id, rec);
+      return rec;
+    },
+    async updatePatient(id, patch) {
+      const existing = patientsMap.get(id);
+      if (!existing) throw new Error('Not found');
+      const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+      patientsMap.set(id, updated);
+      return updated;
+    },
+    async getPatientDetail(id): Promise<PatientDetailRecord | null> {
+      const p = patientsMap.get(id);
+      if (!p) return null;
+      const visits = Array.from(visitsMap.values())
+        .filter((v) => v.patientId === id)
+        .sort((a, b) => a.visitNumber - b.visitNumber)
+        .map((v) => ({
+          ...v,
+          media: Array.from(mediaMap.values()).filter((m) => m.visitId === v.id),
+        }));
+      const media = Array.from(mediaMap.values()).filter((m) => m.patientId === id);
+      const latest = visits[visits.length - 1];
+      return {
+        ...p,
+        latestVisitDate: latest ? latest.visitDate : null,
+        latestDiseaseName: latest ? latest.diseaseName : null,
+        latestDiseaseStage: latest ? latest.diseaseStage : null,
+        totalVisits: visits.length,
+        totalPhotos: media.filter((m) => m.mediaType === 'photo').length,
+        totalVideos: media.filter((m) => m.mediaType === 'video').length,
+        visits,
+      };
+    },
+    async createPatientVisit(input) {
+      const existingVisits = Array.from(visitsMap.values()).filter(
+        (v) => v.patientId === input.patientId,
+      );
+      const doctor = profiles.get(input.doctorId);
+      const now = new Date().toISOString();
+      const rec: PatientVisitRecord = {
+        id: crypto.randomUUID(),
+        patientId: input.patientId,
+        visitNumber: existingVisits.length + 1,
+        diseaseName: input.diseaseName,
+        diseaseStage: input.diseaseStage,
+        visitDate: input.visitDate ?? now,
+        doctorId: input.doctorId,
+        doctorName: doctor?.fullName ?? 'Doctor',
+        medicalNotes: input.medicalNotes ?? null,
+        createdAt: now,
+        updatedAt: now,
+        media: [],
+      };
+      visitsMap.set(rec.id, rec);
+      return rec;
+    },
+    async getPatientVisitById(id) {
+      return visitsMap.get(id) ?? null;
+    },
+    async updatePatientVisit(id, patch) {
+      const existing = visitsMap.get(id);
+      if (!existing) throw new Error('Not found');
+      const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+      visitsMap.set(id, updated);
+      return updated;
+    },
+    async attachPatientMedia(input) {
+      const f = files.get(input.fileId)!;
+      const uploader = profiles.get(input.uploadedBy);
+      const rec: PatientMediaRecord = {
+        id: crypto.randomUUID(),
+        patientId: input.patientId,
+        visitId: input.visitId,
+        fileId: input.fileId,
+        mediaType: input.mediaType,
+        originalFilename: input.originalFilename,
+        mimeType: f.mimeType,
+        fileExtension: f.fileExtension,
+        fileSizeBytes: f.fileSizeBytes,
+        uploadedBy: input.uploadedBy,
+        uploaderName: uploader?.fullName ?? 'Doctor',
+        uploadedAt: new Date().toISOString(),
+      };
+      mediaMap.set(rec.id, rec);
+      return rec;
+    },
+    async getPatientMediaById(id) {
+      const m = mediaMap.get(id);
+      if (!m) return null;
+      const f = files.get(m.fileId);
+      if (!f || f.deletedAt) return null;
+      return { ...m, objectKey: f.objectKey };
+    },
+    async deletePatientMedia(id) {
+      mediaMap.delete(id);
     },
   };
 
@@ -513,6 +685,215 @@ test('TeamVault end-to-end API security, RBAC, sharing, and quota enforcement', 
   });
   assert.equal(adminDelete.statusCode, 200);
   assert.equal(gcsObjects.has(objectKey), false);
+
+  await app.close();
+});
+
+test('Patient Records medical media workflow, visit history preservation, and clinical RBAC', async () => {
+  const { auth, db, storage, gcsObjects } = createInMemoryAdapters();
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    FRONTEND_ORIGIN: 'http://localhost:5173',
+    BOOTSTRAP_ADMIN_SECRET: 'super-secret-bootstrap-token-123',
+  });
+
+  const app = await buildApp({ config, auth, db, storage });
+
+  await app.inject({
+    method: 'POST',
+    url: '/api/bootstrap/admin',
+    payload: {
+      secret: 'super-secret-bootstrap-token-123',
+      email: 'admin@clinic.test',
+      fullName: 'Clinic Admin',
+      password: 'StrongAdminPassword!123',
+    },
+  });
+  const adminToken = 'token:admin@clinic.test';
+
+  // Admin creates Doctor and regular non-clinical Member
+  const docRes = await app.inject({
+    method: 'POST',
+    url: '/api/admin/members',
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: {
+      fullName: 'Dr. Priya Sharma',
+      email: 'doctor@clinic.test',
+      password: 'DoctorPassword123!',
+      role: 'DOCTOR',
+    },
+  });
+  assert.equal(docRes.statusCode, 201);
+
+  const memRes = await app.inject({
+    method: 'POST',
+    url: '/api/admin/members',
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: {
+      fullName: 'General Staff',
+      email: 'staff@clinic.test',
+      password: 'StaffPassword123!',
+      role: 'MEMBER',
+    },
+  });
+  assert.equal(memRes.statusCode, 201);
+
+  const doctorToken = 'token:doctor@clinic.test';
+  const memberToken = 'token:staff@clinic.test';
+
+  // 1. Unauthorized regular MEMBER cannot access Patient Records or upload PATIENT-scoped media
+  const unauthPatients = await app.inject({
+    method: 'GET',
+    url: '/api/patients',
+    headers: { authorization: `Bearer ${memberToken}` },
+  });
+  assert.equal(unauthPatients.statusCode, 403);
+
+  const unauthPatientUpload = await app.inject({
+    method: 'POST',
+    url: '/api/uploads/initiate',
+    headers: { authorization: `Bearer ${memberToken}` },
+    payload: {
+      fileName: 'lesion.jpg',
+      mimeType: 'image/jpeg',
+      fileSizeBytes: 500,
+      scope: 'PATIENT',
+    },
+  });
+  assert.equal(unauthPatientUpload.statusCode, 403);
+
+  // 2. Doctor creates two patients with duplicate names but unique Patient IDs
+  const p1 = await app.inject({
+    method: 'POST',
+    url: '/api/patients',
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: { patientName: 'Aarav Mehta', patientReferenceId: 'PT-2026-001', referenceInfo: 'Age 42, Male' },
+  });
+  assert.equal(p1.statusCode, 201);
+  const p1Id = p1.json().patient.id;
+
+  const p2 = await app.inject({
+    method: 'POST',
+    url: '/api/patients',
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: { patientName: 'Aarav Mehta', patientReferenceId: 'PT-2026-002', referenceInfo: 'Age 29, Male' },
+  });
+  assert.equal(p2.statusCode, 201);
+
+  // Duplicate Patient Reference ID rejected
+  const dupRef = await app.inject({
+    method: 'POST',
+    url: '/api/patients',
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: { patientName: 'Someone Else', patientReferenceId: 'PT-2026-001' },
+  });
+  assert.equal(dupRef.statusCode, 409);
+
+  // Search duplicate patient name by unique ID
+  const searchById = await app.inject({
+    method: 'GET',
+    url: '/api/patients?search=PT-2026-002',
+    headers: { authorization: `Bearer ${doctorToken}` },
+  });
+  assert.equal(searchById.statusCode, 200);
+  assert.equal(searchById.json().items.length, 1);
+  assert.equal(searchById.json().items[0].patientReferenceId, 'PT-2026-002');
+
+  // 3. Doctor creates Visit 01 for Aarav Mehta (PT-2026-001) and uploads a photo + video
+  const v1Res = await app.inject({
+    method: 'POST',
+    url: `/api/patients/${p1Id}/visits`,
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: {
+      diseaseName: 'Eczema',
+      diseaseStage: 'Acute Flare',
+      medicalNotes: 'Initial consultation baseline photo and video.',
+    },
+  });
+  assert.equal(v1Res.statusCode, 201);
+  assert.equal(v1Res.json().visit.visitNumber, 1);
+  const v1Id = v1Res.json().visit.id;
+
+  const photoInit = await app.inject({
+    method: 'POST',
+    url: '/api/uploads/initiate',
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: {
+      fileName: 'visit1-photo.jpg',
+      mimeType: 'image/jpeg',
+      fileSizeBytes: 1_200,
+      scope: 'PATIENT',
+    },
+  });
+  assert.equal(photoInit.statusCode, 201);
+  gcsObjects.set(photoInit.json().objectKey, { sizeBytes: 1_200, contentType: 'image/jpeg' });
+  const photoComplete = await app.inject({
+    method: 'POST',
+    url: `/api/uploads/${photoInit.json().uploadSessionId}/complete`,
+    headers: { authorization: `Bearer ${doctorToken}` },
+  });
+  assert.equal(photoComplete.statusCode, 201);
+
+  const attachPhoto = await app.inject({
+    method: 'POST',
+    url: `/api/patients/${p1Id}/visits/${v1Id}/media`,
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: { fileId: photoComplete.json().file.id, mediaType: 'photo' },
+  });
+  assert.equal(attachPhoto.statusCode, 201);
+
+  // Ensure confidential patient photo NEVER appears in general TeamVault All Files list
+  const sharedFilesForMember = await app.inject({
+    method: 'GET',
+    url: '/api/files',
+    headers: { authorization: `Bearer ${memberToken}` },
+  });
+  assert.equal(sharedFilesForMember.statusCode, 200);
+  assert.equal(sharedFilesForMember.json().items.length, 0);
+
+  // Member also cannot directly fetch signed URL for patient-scoped file
+  const directFileBypass = await app.inject({
+    method: 'POST',
+    url: `/api/files/${photoComplete.json().file.id}/download-url`,
+    headers: { authorization: `Bearer ${memberToken}` },
+  });
+  assert.equal(directFileBypass.statusCode, 403);
+
+  // 4. Returning patient adds Visit 02; verify Visit 01 stays untouched
+  const v2Res = await app.inject({
+    method: 'POST',
+    url: `/api/patients/${p1Id}/visits`,
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: {
+      diseaseName: 'Eczema',
+      diseaseStage: 'Improving',
+      medicalNotes: 'Follow-up after 2 weeks.',
+    },
+  });
+  assert.equal(v2Res.statusCode, 201);
+  assert.equal(v2Res.json().visit.visitNumber, 2);
+
+  const detailRes = await app.inject({
+    method: 'GET',
+    url: `/api/patients/${p1Id}`,
+    headers: { authorization: `Bearer ${doctorToken}` },
+  });
+  assert.equal(detailRes.statusCode, 200);
+  const detail = detailRes.json().patient;
+  assert.equal(detail.totalVisits, 2);
+  assert.equal(detail.visits[0].diseaseStage, 'Acute Flare');
+  assert.equal(detail.visits[0].media.length, 1);
+  assert.equal(detail.visits[1].diseaseStage, 'Improving');
+
+  // 5. Doctor requests signed URL for patient media
+  const signedRes = await app.inject({
+    method: 'POST',
+    url: `/api/patients/media/${attachPhoto.json().media.id}/signed-url`,
+    headers: { authorization: `Bearer ${doctorToken}` },
+    payload: { disposition: 'inline' },
+  });
+  assert.equal(signedRes.statusCode, 200);
+  assert.match(signedRes.json().url, /X-Goog-Signature=/);
 
   await app.close();
 });

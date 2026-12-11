@@ -1,6 +1,7 @@
-export type UserRole = 'ADMIN' | 'MEMBER';
+export type UserRole = 'ADMIN' | 'DOCTOR' | 'MEMBER';
 export type AccountStatus = 'ACTIVE' | 'INACTIVE' | 'INVITED';
 export type FileCategory = 'photo' | 'video' | 'document' | 'archive' | 'other';
+export type FileScope = 'SHARED' | 'PATIENT';
 
 export interface MemberProfile {
   id: string;
@@ -79,4 +80,64 @@ export interface PaginatedResponse<T> {
   pageSize: number;
   totalCount: number;
   totalPages: number;
+}
+
+export interface PatientSummaryItem {
+  id: string;
+  patientName: string;
+  patientReferenceId: string;
+  referenceInfo: string | null;
+  consentRecorded: boolean;
+  createdBy: string;
+  status: 'ACTIVE' | 'ARCHIVED';
+  createdAt: string;
+  updatedAt: string;
+  latestVisitDate: string | null;
+  latestDiseaseName: string | null;
+  latestDiseaseStage: string | null;
+  totalVisits: number;
+  totalPhotos: number;
+  totalVideos: number;
+}
+
+export interface PatientMediaItem {
+  id: string;
+  patientId: string;
+  visitId: string;
+  fileId: string;
+  mediaType: 'photo' | 'video';
+  originalFilename: string;
+  mimeType: string;
+  fileExtension: string;
+  fileSizeBytes: number;
+  uploadedBy: string;
+  uploaderName: string;
+  uploadedAt: string;
+}
+
+export interface PatientVisitItem {
+  id: string;
+  patientId: string;
+  visitNumber: number;
+  diseaseName: string;
+  diseaseStage: string;
+  visitDate: string;
+  doctorId: string;
+  doctorName: string;
+  medicalNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  media: PatientMediaItem[];
+}
+
+export interface PatientDetailItem extends PatientSummaryItem {
+  visits: PatientVisitItem[];
+}
+
+export interface PatientDashboardSummary {
+  totalPatients: number;
+  totalVisits: number;
+  totalPhotos: number;
+  totalVideos: number;
+  recentActivity: ActivityLogItem[];
 }

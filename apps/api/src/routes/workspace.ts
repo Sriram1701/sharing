@@ -54,7 +54,7 @@ export function registerWorkspaceRoutes(
         deps.db.getFileStats(),
         deps.db.getStorageUsage(),
         deps.db.getDownloadStats(),
-        deps.db.listFiles({ page: 1, pageSize: 6, sort: 'newest' }),
+        deps.db.listFiles({ page: 1, pageSize: 6, sort: 'newest', scope: 'SHARED' }),
         deps.db.listActivity({ page: 1, pageSize: 8 }),
       ]);
 

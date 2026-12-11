@@ -43,7 +43,10 @@ async function main() {
     SELECT tablename, rowsecurity
     FROM pg_tables
     WHERE schemaname = 'public'
-      AND tablename IN ('profiles', 'files', 'upload_sessions', 'activity_logs', 'storage_settings', 'invitations')
+      AND tablename IN (
+        'profiles', 'files', 'upload_sessions', 'activity_logs', 'storage_settings', 'invitations',
+        'patients', 'patient_visits', 'patient_media'
+      )
     ORDER BY tablename;
   `);
 

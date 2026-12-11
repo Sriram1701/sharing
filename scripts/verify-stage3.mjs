@@ -5,6 +5,7 @@ import path from 'node:path';
 const migrationsDir = path.resolve(process.cwd(), 'supabase/migrations');
 const schemaSql = fs.readFileSync(path.join(migrationsDir, '0001_initial_schema.sql'), 'utf8');
 const rlsSql = fs.readFileSync(path.join(migrationsDir, '0002_rls_policies.sql'), 'utf8');
+const patientSql = fs.readFileSync(path.join(migrationsDir, '0003_patient_records.sql'), 'utf8');
 
 const requiredTables = [
   'profiles',
@@ -37,6 +38,19 @@ assert.match(schemaSql, /reserve_upload_session/, 'Missing atomic quota reservat
 assert.match(schemaSql, /get_storage_usage_summary/, 'Missing storage usage summary RPC');
 assert.match(rlsSql, /prevent_role_or_status_escalation/, 'Missing role escalation guard');
 assert.match(rlsSql, /prevent_file_ownership_change/, 'Missing file ownership guard');
+
+for (const table of ['patients', 'patient_visits', 'patient_media']) {
+  assert.match(
+    patientSql,
+    new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table}\\b`),
+    `Missing patient table: ${table}`,
+  );
+  assert.match(
+    patientSql,
+    new RegExp(`ALTER TABLE public\\.${table} FORCE ROW LEVEL SECURITY`),
+    `Missing FORCE RLS on ${table}`,
+  );
+}
 
 // Also verify PWA manifest & service worker from Stage 2 output
 const manifestPath = path.resolve(process.cwd(), 'apps/web/dist/manifest.webmanifest');

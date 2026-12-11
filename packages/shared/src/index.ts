@@ -1,7 +1,8 @@
-export type UserRole = 'ADMIN' | 'MEMBER';
+export type UserRole = 'ADMIN' | 'DOCTOR' | 'MEMBER';
 export type AccountStatus = 'ACTIVE' | 'INACTIVE' | 'INVITED';
 
 export type FileCategory = 'photo' | 'video' | 'document' | 'archive' | 'other';
+export type FileScope = 'SHARED' | 'PATIENT';
 export type UploadStatus = 'INITIATED' | 'UPLOADING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 
 export type ActivityActionType =
@@ -19,7 +20,15 @@ export type ActivityActionType =
   | 'FILE_DOWNLOADED'
   | 'FILE_DELETED'
   | 'STORAGE_SETTINGS_UPDATED'
-  | 'QUOTA_WARNING_TRIGGERED';
+  | 'QUOTA_WARNING_TRIGGERED'
+  | 'PATIENT_CREATED'
+  | 'PATIENT_UPDATED'
+  | 'PATIENT_VISIT_CREATED'
+  | 'PATIENT_VISIT_UPDATED'
+  | 'PATIENT_MEDIA_UPLOADED'
+  | 'PATIENT_MEDIA_PREVIEWED'
+  | 'PATIENT_MEDIA_DOWNLOADED'
+  | 'PATIENT_MEDIA_DELETED';
 
 export interface FormatRule {
   extension: string;

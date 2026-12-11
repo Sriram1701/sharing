@@ -16,6 +16,7 @@ import {
   Settings,
   Shield,
   Smartphone,
+  Stethoscope,
   Sun,
   UploadCloud,
   Users,
@@ -37,11 +38,20 @@ export interface NavItem {
   to: string;
   icon: typeof Home;
   adminOnly?: boolean;
+  clinicalOnly?: boolean;
   dividerAfter?: boolean;
 }
 
 export const SIDEBAR_NAV_ITEMS: readonly NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', to: '/dashboard', icon: Home },
+  {
+    id: 'patients',
+    label: 'Patient Records',
+    to: '/patients',
+    icon: Stethoscope,
+    clinicalOnly: true,
+    dividerAfter: true,
+  },
   { id: 'all-files', label: 'All Files', to: '/files', icon: FolderOpen },
   { id: 'photos', label: 'Photos', to: '/photos', icon: Image },
   { id: 'videos', label: 'Videos', to: '/videos', icon: Video },
@@ -77,7 +87,10 @@ export function AppShell({
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
 
   const isAdmin = profile?.role === 'ADMIN';
-  const visibleNavItems = SIDEBAR_NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const isClinical = profile?.role === 'ADMIN' || profile?.role === 'DOCTOR';
+  const visibleNavItems = SIDEBAR_NAV_ITEMS.filter(
+    (item) => (!item.adminOnly || isAdmin) && (!item.clinicalOnly || isClinical),
+  );
 
   const usagePercent = storageUsage ? Math.min(100, Math.round(storageUsage.usagePercent)) : 0;
   const warningLevel = storageUsage?.warningLevel ?? 0;
@@ -382,17 +395,35 @@ export function AppShell({
             <UploadCloud className="h-5 w-5" />
             <span>Upload</span>
           </button>
-          <NavLink
-            to="/my-uploads"
-            className={({ isActive }) =>
-              `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
-                isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
-              }`
-            }
-          >
-            <Clock className="h-5 w-5" />
-            <span>Mine</span>
-          </NavLink>
+          {isClinical ? (
+            <NavLink
+              to="/patients"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
+                  isActive
+                    ? 'text-teal-600 dark:text-teal-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`
+              }
+            >
+              <Stethoscope className="h-5 w-5" />
+              <span>Patients</span>
+            </NavLink>
+          ) : (
+            <NavLink
+              to="/my-uploads"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
+                  isActive
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`
+              }
+            >
+              <Clock className="h-5 w-5" />
+              <span>Mine</span>
+            </NavLink>
+          )}
           <NavLink
             to="/settings"
             className={({ isActive }) =>

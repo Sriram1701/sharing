@@ -7,18 +7,18 @@ const createMemberSchema = z.object({
   fullName: z.string().min(2).max(120),
   email: z.string().email(),
   password: z.string().min(8).max(128),
-  role: z.enum(['ADMIN', 'MEMBER']).default('MEMBER'),
+  role: z.enum(['ADMIN', 'DOCTOR', 'MEMBER']).default('MEMBER'),
 });
 
 const inviteMemberSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
   email: z.string().email(),
-  role: z.enum(['ADMIN', 'MEMBER']).default('MEMBER'),
+  role: z.enum(['ADMIN', 'DOCTOR', 'MEMBER']).default('MEMBER'),
 });
 
 const updateMemberSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
-  role: z.enum(['ADMIN', 'MEMBER']).optional(),
+  role: z.enum(['ADMIN', 'DOCTOR', 'MEMBER']).optional(),
 });
 
 const updateStatusSchema = z.object({

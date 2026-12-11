@@ -19,6 +19,8 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { FilesPage } from '@/pages/FilesPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MembersPage } from '@/pages/MembersPage';
+import { PatientDetailPage } from '@/pages/PatientDetailPage';
+import { PatientsPage } from '@/pages/PatientsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import type { SharedFileItem } from '@/types/domain';
 
@@ -30,9 +32,11 @@ interface InternalUploadState extends UploadTaskItem {
 function ProtectedRoute({
   children,
   adminOnly = false,
+  clinicalOnly = false,
 }: {
   children: ReactNode;
   adminOnly?: boolean;
+  clinicalOnly?: boolean;
 }) {
   const { loading, isAuthenticated, profile } = useAuth();
   if (loading) {
@@ -46,6 +50,9 @@ function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
   if (adminOnly && profile?.role !== 'ADMIN') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (clinicalOnly && profile?.role !== 'ADMIN' && profile?.role !== 'DOCTOR') {
     return <Navigate to="/dashboard" replace />;
   }
   return <>{children}</>;
@@ -339,6 +346,22 @@ function AuthenticatedWorkspace() {
         <Route path="/members" element={<MembersPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route
+          path="/patients"
+          element={
+            <ProtectedRoute clinicalOnly>
+              <PatientsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/patients/:id"
+          element={
+            <ProtectedRoute clinicalOnly>
+              <PatientDetailPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/admin"
           element={

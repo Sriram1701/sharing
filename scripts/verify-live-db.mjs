@@ -30,12 +30,15 @@ async function main() {
     SELECT tablename, policyname
     FROM pg_policies
     WHERE schemaname = 'public'
-      AND tablename IN ('profiles', 'files', 'upload_sessions', 'activity_logs', 'storage_settings', 'invitations')
+      AND tablename IN (
+        'profiles', 'files', 'upload_sessions', 'activity_logs', 'storage_settings', 'invitations',
+        'patients', 'patient_visits', 'patient_media'
+      )
     ORDER BY tablename, policyname;
   `);
-  assert.ok(policiesRes.rows.length >= 14, `Expected >= 14 RLS policies, got ${policiesRes.rows.length}`);
+  assert.ok(policiesRes.rows.length >= 25, `Expected >= 25 RLS policies, got ${policiesRes.rows.length}`);
 
-  // 3. Verify unauthenticated/non-admin role cannot query files or settings when role = authenticated without profile
+  // 3. Verify unauthenticated/non-admin role cannot query files, settings, or patient records without profile
   await client.query('BEGIN');
   try {
     await client.query("SET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claims', '{\"sub\":\"00000000-0000-0000-0000-000000000000\",\"role\":\"authenticated\"}', true);");
@@ -43,6 +46,8 @@ async function main() {
     assert.equal(filesForUnknown.rows[0].c, 0, 'Unprovisioned user must see 0 files under RLS');
     const settingsForUnknown = await client.query('SELECT count(*)::int AS c FROM public.storage_settings;');
     assert.equal(settingsForUnknown.rows[0].c, 0, 'Unprovisioned user must see 0 storage_settings under RLS');
+    const patientsForUnknown = await client.query('SELECT count(*)::int AS c FROM public.patients;');
+    assert.equal(patientsForUnknown.rows[0].c, 0, 'Unauthorized user must see 0 patients under RLS');
   } finally {
     await client.query('ROLLBACK');
   }

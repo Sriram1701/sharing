@@ -1,5 +1,6 @@
-export type UserRole = 'ADMIN' | 'MEMBER';
+export type UserRole = 'ADMIN' | 'DOCTOR' | 'MEMBER';
 export type AccountStatus = 'ACTIVE' | 'INACTIVE' | 'INVITED';
+export type FileScope = 'SHARED' | 'PATIENT';
 
 export interface ProfileRecord {
   id: string;
@@ -22,6 +23,7 @@ export interface FileRecord {
   uploadedBy: string;
   uploaderName: string;
   uploadStatus: 'COMPLETED' | 'FAILED' | 'DELETED';
+  scope: FileScope;
   checksum: string | null;
   description: string | null;
   createdAt: string;
@@ -35,6 +37,7 @@ export interface UploadSessionRecord {
   fileName: string;
   objectKey: string;
   uploadStatus: 'INITIATED' | 'UPLOADING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  scope: FileScope;
   fileSizeBytes: number;
   idempotencyKey: string | null;
   expiresAt: string;
@@ -78,12 +81,77 @@ export interface FileQueryOptions {
   page: number;
   pageSize: number;
   sort: 'newest' | 'oldest' | 'name' | 'size';
+  scope?: FileScope;
   extensions?: string[];
   uploadedBy?: string;
   search?: string;
   dateFrom?: string;
   recentOnly?: boolean;
   downloadedOnly?: boolean;
+}
+
+export interface PatientRecord {
+  id: string;
+  patientName: string;
+  patientReferenceId: string;
+  referenceInfo: string | null;
+  consentRecorded: boolean;
+  createdBy: string;
+  status: 'ACTIVE' | 'ARCHIVED';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PatientSummaryRecord extends PatientRecord {
+  latestVisitDate: string | null;
+  latestDiseaseName: string | null;
+  latestDiseaseStage: string | null;
+  totalVisits: number;
+  totalPhotos: number;
+  totalVideos: number;
+}
+
+export interface PatientMediaRecord {
+  id: string;
+  patientId: string;
+  visitId: string;
+  fileId: string;
+  mediaType: 'photo' | 'video';
+  originalFilename: string;
+  mimeType: string;
+  fileExtension: string;
+  fileSizeBytes: number;
+  uploadedBy: string;
+  uploaderName: string;
+  uploadedAt: string;
+}
+
+export interface PatientVisitRecord {
+  id: string;
+  patientId: string;
+  visitNumber: number;
+  diseaseName: string;
+  diseaseStage: string;
+  visitDate: string;
+  doctorId: string;
+  doctorName: string;
+  medicalNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  media: PatientMediaRecord[];
+}
+
+export interface PatientDetailRecord extends PatientSummaryRecord {
+  visits: PatientVisitRecord[];
+}
+
+export interface PatientQueryOptions {
+  page: number;
+  pageSize: number;
+  search?: string;
+  disease?: string;
+  status?: 'ACTIVE' | 'ARCHIVED';
+  sort: 'latest_visit' | 'newest' | 'name' | 'media';
 }
 
 export interface AuthAdminPort {
@@ -172,6 +240,7 @@ export interface DatabasePort {
     fileSizeBytes: number;
     idempotencyKey: string | null;
     expiresAt: string;
+    scope?: FileScope;
   }): Promise<{ allowed: boolean; reason: string; sessionId: string | null }>;
   getUploadSessionById(id: string): Promise<UploadSessionRecord | null>;
   updateUploadSessionStatus(
@@ -188,6 +257,7 @@ export interface DatabasePort {
     fileExtension: string;
     fileSizeBytes: number;
     uploadedBy: string;
+    scope?: FileScope;
     checksum?: string | null;
     description?: string | null;
   }): Promise<FileRecord>;
@@ -199,6 +269,56 @@ export interface DatabasePort {
     uploadedToday: number;
     totalUploadBytes: number;
   }>;
+
+  // Patient Records module
+  getPatientDashboardSummary(): Promise<{
+    totalPatients: number;
+    totalVisits: number;
+    totalPhotos: number;
+    totalVideos: number;
+    recentActivity: ActivityLogRecord[];
+  }>;
+  listPatients(options: PatientQueryOptions): Promise<{
+    items: PatientSummaryRecord[];
+    totalCount: number;
+  }>;
+  getPatientById(id: string): Promise<PatientRecord | null>;
+  getPatientByReferenceId(referenceId: string): Promise<PatientRecord | null>;
+  createPatient(input: {
+    patientName: string;
+    patientReferenceId: string;
+    referenceInfo?: string | null;
+    consentRecorded?: boolean;
+    createdBy: string;
+  }): Promise<PatientRecord>;
+  updatePatient(
+    id: string,
+    patch: Partial<Pick<PatientRecord, 'patientName' | 'referenceInfo' | 'status'>>,
+  ): Promise<PatientRecord>;
+  getPatientDetail(id: string): Promise<PatientDetailRecord | null>;
+  createPatientVisit(input: {
+    patientId: string;
+    diseaseName: string;
+    diseaseStage: string;
+    visitDate?: string;
+    doctorId: string;
+    medicalNotes?: string | null;
+  }): Promise<PatientVisitRecord>;
+  getPatientVisitById(id: string): Promise<PatientVisitRecord | null>;
+  updatePatientVisit(
+    id: string,
+    patch: Partial<Pick<PatientVisitRecord, 'diseaseName' | 'diseaseStage' | 'visitDate' | 'medicalNotes'>>,
+  ): Promise<PatientVisitRecord>;
+  attachPatientMedia(input: {
+    patientId: string;
+    visitId: string;
+    fileId: string;
+    mediaType: 'photo' | 'video';
+    originalFilename: string;
+    uploadedBy: string;
+  }): Promise<PatientMediaRecord>;
+  getPatientMediaById(id: string): Promise<(PatientMediaRecord & { objectKey: string }) | null>;
+  deletePatientMedia(id: string): Promise<void>;
 
   recordActivity(input: {
     memberId: string;

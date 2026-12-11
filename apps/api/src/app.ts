@@ -9,6 +9,7 @@ import { createAuthHooks } from './middleware/auth.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerBootstrapRoutes } from './routes/bootstrap.js';
 import { registerFileRoutes } from './routes/files.js';
+import { registerPatientRoutes } from './routes/patients.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 import { registerWorkspaceRoutes } from './routes/workspace.js';
 import { GcsStorageAdapter } from './services/gcs.js';
@@ -103,7 +104,7 @@ export async function buildApp(customDeps: AppDependencies = {}): Promise<Fastif
     };
   });
 
-  const { requireAuth, requireAdmin } = createAuthHooks(auth, db);
+  const { requireAuth, requireAdmin, requireClinicalStaff } = createAuthHooks(auth, db);
 
   registerBootstrapRoutes(app, { config, auth, db });
   registerWorkspaceRoutes(app, { requireAuth, db });
@@ -114,6 +115,7 @@ export async function buildApp(customDeps: AppDependencies = {}): Promise<Fastif
     storageProvider: config.STORAGE_PROVIDER,
   });
   registerFileRoutes(app, { requireAuth, db, storage });
+  registerPatientRoutes(app, { requireClinicalStaff, db, storage });
   registerAdminRoutes(app, {
     requireAdmin,
     auth,

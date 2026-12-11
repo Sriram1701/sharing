@@ -43,6 +43,7 @@ export function registerFileRoutes(
       page: query.page,
       pageSize: query.pageSize,
       sort: query.sort,
+      scope: 'SHARED',
       ...(extensions ? { extensions } : {}),
       ...(query.mine === 'true' ? { uploadedBy: member.id } : {}),
       ...(query.recent === 'true' ? { recentOnly: true } : {}),
@@ -65,9 +66,13 @@ export function registerFileRoutes(
 
   app.get('/api/files/:id', { preHandler: deps.requireAuth }, async (request) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const member = request.authUser!.profile;
     const file = await deps.db.getFileById(id);
     if (!file) {
       throw new HttpError(404, 'FILE_NOT_FOUND', 'File not found.');
+    }
+    if (file.scope === 'PATIENT' && member.role !== 'ADMIN' && member.role !== 'DOCTOR') {
+      throw new HttpError(403, 'FORBIDDEN', 'Unauthorized access to patient media.');
     }
     return {
       file: {
@@ -89,6 +94,9 @@ export function registerFileRoutes(
     const file = await deps.db.getFileById(id);
     if (!file) {
       throw new HttpError(404, 'FILE_NOT_FOUND', 'File not found.');
+    }
+    if (file.scope === 'PATIENT' && member.role !== 'ADMIN' && member.role !== 'DOCTOR') {
+      throw new HttpError(403, 'FORBIDDEN', 'Unauthorized access to patient media.');
     }
 
     const url = await deps.storage.generateSignedReadUrl({
