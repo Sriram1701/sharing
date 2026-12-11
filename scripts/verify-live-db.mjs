@@ -3,11 +3,11 @@ import pg from 'pg';
 
 const { Client } = pg;
 
-const projectRef = process.env.SUPABASE_PROJECT_REF || 'pgmmxxtbziplxcirknzu';
+const projectRef = process.env.SUPABASE_PROJECT_REF;
 const dbPassword = process.env.SUPABASE_DB_PASSWORD;
 
-if (!dbPassword) {
-  console.error('SUPABASE_DB_PASSWORD is required.');
+if (!projectRef || !dbPassword) {
+  console.error('SUPABASE_PROJECT_REF and SUPABASE_DB_PASSWORD are required.');
   process.exit(1);
 }
 
