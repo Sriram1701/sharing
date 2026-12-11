@@ -52,5 +52,15 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     throw new ApiError(message, response.status, code);
   }
 
+  if (!contentType.includes('application/json') || payload === null) {
+    throw new ApiError(
+      !env.apiBaseUrl
+        ? 'Backend API URL is not configured (VITE_API_BASE_URL). Sign in on http://localhost:5173 locally, or deploy apps/api and set VITE_API_BASE_URL in Vercel.'
+        : 'TeamVault API returned a non-JSON response. Verify VITE_API_BASE_URL points to your running TeamVault API.',
+      response.status || 502,
+      'API_UNREACHABLE',
+    );
+  }
+
   return payload as T;
 }

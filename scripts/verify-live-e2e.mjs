@@ -34,13 +34,16 @@ async function signIn(email, password) {
 }
 
 async function api(path, token, init = {}) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    ...(init.headers || {}),
+  };
+  if (init.body !== undefined && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(init.headers || {}),
-    },
+    headers,
   });
   const body = await res.json().catch(() => ({}));
   return { status: res.status, body };
