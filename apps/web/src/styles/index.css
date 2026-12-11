@@ -21,3 +21,12 @@
 .dark .tv-sidebar-gradient {
   background: linear-gradient(180deg, #071938 0%, #0b2654 60%, #0f326e 100%);
 }
+
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #1e293b inset;
+  -webkit-text-fill-color: #f1f5f9;
+  caret-color: #f1f5f9;
+  transition: background-color 5000s ease-in-out 0s;
+}
