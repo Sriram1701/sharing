@@ -38,13 +38,16 @@ function ProtectedRoute({
   adminOnly?: boolean;
   clinicalOnly?: boolean;
 }) {
-  const { loading, isAuthenticated, profile } = useAuth();
+  const { loading, isAuthenticated, isPasswordRecovery, profile } = useAuth();
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl p-6">
         <PageSkeleton />
       </div>
     );
+  }
+  if (isPasswordRecovery) {
+    return <Navigate to="/login?mode=reset" replace />;
   }
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;

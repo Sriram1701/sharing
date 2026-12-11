@@ -21,6 +21,7 @@ interface AuthContextValue {
   loading: boolean;
   isConfigured: boolean;
   isAuthenticated: boolean;
+  isPasswordRecovery: boolean;
   profile: MemberProfile | null;
   storageUsage: StorageUsageSummary | null;
   authError: string | null;
@@ -36,6 +37,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.location.search.includes('mode=reset') ||
+      window.location.hash.includes('type=recovery')
+    );
+  });
   const [profile, setProfile] = useState<MemberProfile | null>(null);
   const [storageUsage, setStorageUsage] = useState<StorageUsageSummary | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -87,7 +95,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       if (!session) {
         setProfile(null);
         setStorageUsage(null);
@@ -141,11 +152,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) {
       throw new Error(error.message);
     }
+    setIsPasswordRecovery(false);
   };
 
   const logout = async () => {
     await clearClientAuthState();
     queryClient.clear();
+    setIsPasswordRecovery(false);
     setProfile(null);
     setStorageUsage(null);
     setAuthError(null);
@@ -157,6 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isConfigured: isSupabaseConfigured,
         isAuthenticated: Boolean(profile && profile.status === 'ACTIVE'),
+        isPasswordRecovery,
         profile,
         storageUsage,
         authError,

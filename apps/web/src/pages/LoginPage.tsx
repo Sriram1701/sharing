@@ -1,13 +1,21 @@
 import { Cloud, Lock, Mail, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 
 export function LoginPage() {
-  const { isAuthenticated, isConfigured, authError, signIn, requestPasswordReset, updatePassword } =
-    useAuth();
+  const {
+    isAuthenticated,
+    isPasswordRecovery,
+    isConfigured,
+    authError,
+    signIn,
+    requestPasswordReset,
+    updatePassword,
+  } = useAuth();
   const [searchParams] = useSearchParams();
-  const initialMode = searchParams.get('mode') === 'reset' ? 'update-password' : 'login';
+  const initialMode =
+    searchParams.get('mode') === 'reset' || isPasswordRecovery ? 'update-password' : 'login';
 
   const [mode, setMode] = useState<'login' | 'forgot' | 'update-password'>(initialMode);
   const [email, setEmail] = useState('');
@@ -17,7 +25,13 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
-  if (isAuthenticated) {
+  useEffect(() => {
+    if (isPasswordRecovery) {
+      setMode('update-password');
+    }
+  }, [isPasswordRecovery]);
+
+  if (isAuthenticated && !isPasswordRecovery && mode !== 'update-password') {
     return <Navigate to="/dashboard" replace />;
   }
 
